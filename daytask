@@ -1,0 +1,1346 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>日付タスク管理</title>
+
+  <style>
+    :root {
+      --bg: #1f1f25;
+      --panel: #2a2a33;
+      --panel2: #343441;
+      --text: #f2f2f2;
+      --muted: #b7b7c9;
+      --line: #4a4a5c;
+      --accent: #4a90e2;
+      --danger: #d9534f;
+      --success: #4caf50;
+      --warning: #ffb300;
+      --csv: #8e44ad;
+    }
+
+    * { box-sizing: border-box; }
+
+    body {
+      margin: 0;
+      padding: 20px;
+      background: var(--bg);
+      color: var(--text);
+      font-family: "Segoe UI", "Meiryo", sans-serif;
+    }
+
+    .wrap {
+      max-width: 1800px;
+      margin: 0 auto;
+    }
+
+    h1 {
+      margin: 0 0 16px;
+      font-size: 24px;
+      font-weight: 700;
+    }
+
+    .toolbar {
+      position: sticky;
+      top: 0;
+      z-index: 100;
+      display: flex;
+      gap: 10px;
+      margin-bottom: 16px;
+      flex-wrap: wrap;
+      padding: 8px 0;
+      background: var(--bg);
+    }
+
+    button {
+      border: none;
+      border-radius: 8px;
+      padding: 10px 14px;
+      cursor: pointer;
+      color: white;
+      background: var(--accent);
+      font-size: 14px;
+      line-height: 1.2;
+    }
+
+    button:hover { filter: brightness(1.08); }
+
+    .btn-danger { background: var(--danger); }
+    .btn-copy { background: #6f7cff; }
+    .btn-sync { background: var(--success); }
+    .btn-csv { background: var(--csv); }
+
+    .btn-notify-toggle { background: #607d8b; }
+    .btn-notify-toggle.is-on { background: var(--success); }
+    .btn-notify-toggle.is-off { background: #6c757d; }
+
+    .btn-status {
+      min-width: 88px;
+      font-weight: 700;
+    }
+
+    .status-todo { background: #6c757d; }
+    .status-doing { background: var(--warning); color: #222; }
+    .status-done { background: var(--success); }
+
+    .table-wrap {
+      position: relative;
+      width: 100%;
+      max-width: 100%;
+      overflow-x: auto;
+      overflow-y: hidden;
+      border: 1px solid var(--line);
+      border-radius: 12px;
+      background: var(--panel);
+    }
+
+    .table-wrap.resizing { user-select: none; }
+
+    .table-width-resizer {
+      position: absolute;
+      top: 0;
+      right: 0;
+      width: 14px;
+      height: 14px;
+      cursor: ew-resize;
+      z-index: 30;
+      background: rgba(74, 144, 226, 0.18);
+      border-left: 1px solid rgba(74, 144, 226, 0.45);
+      border-bottom: 1px solid rgba(74, 144, 226, 0.45);
+      border-bottom-left-radius: 8px;
+    }
+
+    .table-width-resizer:hover,
+    .table-width-resizer.active { background: rgba(74, 144, 226, 0.45); }
+
+    table {
+      width: 100%;
+      min-width: 1210px;
+      border-collapse: collapse;
+      table-layout: fixed;
+    }
+
+    thead { background: var(--panel2); }
+
+    th,
+    td {
+      border-bottom: 1px solid var(--line);
+      padding: 0px 0px;
+      text-align: center;
+      vertical-align: middle;
+    }
+
+    th {
+      font-size: 14px;
+      white-space: nowrap;
+      position: relative;
+      overflow: visible;
+    }
+
+    tbody tr.dragging { opacity: 0.45; }
+
+    tbody tr.drag-over {
+      outline: 2px solid var(--accent);
+      outline-offset: -2px;
+      background: rgba(74, 144, 226, 0.12);
+    }
+
+    tbody tr:last-child td { border-bottom: none; }
+
+    input[type="text"] {
+      width: 100%;
+      background: #1b1b22;
+      color: var(--text);
+      border: 1px solid var(--line);
+      border-radius: 6px;
+      padding: 8px;
+      font-size: 14px;
+      min-width: 0;
+    }
+
+    .date-input,
+    .work-days-input,
+    .task-number-input {
+      width: 100%;
+      text-align: center !important;
+      font-family: Consolas, monospace;
+    }
+
+    .weekday-cell {
+      font-weight: 700;
+      min-width: 32px;
+    }
+
+    .weekday-sun { color: #ff6b6b; }
+    .weekday-mon { color: #ffd166; }
+    .weekday-tue { color: #6ee7b7; }
+    .weekday-wed { color: #7dd3fc; }
+    .weekday-thu { color: #a78bfa; }
+    .weekday-fri { color: #f0abfc; }
+    .weekday-sat { color: #6fa8ff; }
+
+    .task-number-input { border-width: 2px; }
+    .task-number-color-0 { background: #3b2f2f !important; }
+    .task-number-color-1 { background: #2f3b30 !important; }
+    .task-number-color-2 { background: #2f353b !important; }
+    .task-number-color-3 { background: #3b2f3a !important; }
+    .task-number-color-4 { background: #3b392f !important; }
+    .task-number-color-5 { background: #2f3b3a !important; }
+    .task-number-color-6 { background: #332f3b !important; }
+    .task-number-color-7 { background: #3b332f !important; }
+    .task-number-color-8 { background: #2f323b !important; }
+    .task-number-color-9 { background: #3a3b2f !important; }
+
+    .task-input {
+      width: 100%;
+      min-width: 0;
+      text-align: left;
+    }
+
+    .work-days-cell {
+      min-width: 80px;
+      font-weight: 700;
+      white-space: nowrap;
+      color: var(--muted);
+    }
+
+    .work-days-input {
+      font-weight: 700;
+      color: var(--muted);
+    }
+
+    .work-days-wrap {
+      display: flex;
+      align-items: center;
+      gap: 4px;
+    }
+
+    .work-days-label {
+      color: var(--muted);
+      font-weight: 700;
+      white-space: nowrap;
+    }
+
+    .drag-handle {
+      cursor: grab;
+      user-select: none;
+      font-size: 18px;
+      color: var(--muted);
+      padding: 0 4px;
+      display: inline-block;
+    }
+
+    .drag-handle:active { cursor: grabbing; }
+
+    .sync-cell input,
+    .insert-cell input {
+      transform: scale(1.2);
+      cursor: pointer;
+    }
+
+    .sync-cell input:disabled {
+      cursor: not-allowed;
+      opacity: 0.45;
+    }
+
+    .hint {
+      margin-top: 10px;
+      color: var(--muted);
+      font-size: 13px;
+      line-height: 1.7;
+    }
+
+    th.resizable { position: relative; }
+
+    .col-resizer {
+      position: absolute;
+      top: 0;
+      right: -4px;
+      width: 10px;
+      height: 100%;
+      cursor: col-resize;
+      user-select: none;
+      z-index: 20;
+    }
+
+    .col-resizer:hover { background: rgba(74, 144, 226, 0.35); }
+    .col-resizer.active { background: rgba(74, 144, 226, 0.55); }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <h1>日付タスク管理</h1>
+
+    <div class="toolbar">
+      <button id="addTaskBtn" type="button">タスク作成</button>
+      <button type="button" class="duration-task-btn" data-days="1">1日</button>
+      <button type="button" class="duration-task-btn" data-days="2">2日</button>
+      <button type="button" class="duration-task-btn" data-days="3">3日</button>
+      <button type="button" class="duration-task-btn" data-days="5">5日</button>
+      <button id="resetAllBtn" type="button" class="btn-danger">保存データ初期化</button>
+      <button id="syncAllBtn" type="button" class="btn-sync">同期</button>
+      <button id="exportCsvBtn" type="button" class="btn-csv">CSV出力</button>
+      <button id="notifyPermissionBtn" type="button">通知許可</button>
+      <button id="insideNotifyToggleBtn" type="button" class="btn-notify-toggle">期間内通知ON</button>
+      <button id="overdueNotifyToggleBtn" type="button" class="btn-notify-toggle">期限超過通知ON</button>
+      <button id="todoNotifyToggleBtn" type="button" class="btn-notify-toggle">未着手通知ON</button>
+    </div>
+
+    <div class="table-wrap" id="tableWrap">
+      <div class="table-width-resizer" id="tableWidthResizer" title="表の横幅を変更"></div>
+
+      <table id="taskTable">
+        <colgroup id="taskColGroup">
+          <col style="width: 70px;" />
+          <col style="width: 90px;" />
+          <col style="width: 40px;" />
+          <col style="width: 130px;" />
+          <col style="width: 130px;" />
+          <col style="width: 100px;" />
+          <col style="width: 300px;" />
+          <col style="width: 120px;" />
+          <col style="width: 120px;" />
+          <col style="width: 90px;" />
+          <col style="width: 90px;" />
+          <col style="width: 90px;" />
+        </colgroup>
+
+        <thead>
+          <tr>
+            <th class="resizable">移動</th>
+            <th class="resizable">挿入位置</th>
+            <th class="resizable">曜</th>
+            <th class="resizable">予定開始日</th>
+            <th class="resizable">予定終了日</th>
+            <th class="resizable">タスク番号</th>
+            <th class="resizable">タスク</th>
+            <th class="resizable">状態</th>
+            <th class="resizable">作業日数</th>
+            <th class="resizable">同期</th>
+            <th class="resizable">削除</th>
+            <th>複製</th>
+          </tr>
+        </thead>
+
+        <tbody id="taskTableBody"></tbody>
+      </table>
+    </div>
+
+    <div class="hint">
+      ※ 行移動は三本線だけドラッグできるっす。<br />
+      ※ 列の右端をドラッグすると、その列の横幅を変更できるっす。<br />
+      ※ 表の右上の小さいハンドルを左右ドラッグすると、表全体の横幅を変更できるっす。<br />
+      ※ 表データ・列幅・表幅は自動保存するっす。<br />
+      ※ 日付は YYYY-MM-DD 形式っす。開始日の左隣に曜日を1文字・曜日ごとに色違いで表示するっす。<br />
+      ※ 作業日数は開始日〜終了日を含めた日数で計算するっす。同じ日なら1日っす。<br />
+      ※ 作業日数欄を編集すると、予定開始日＋作業日数で予定終了日を書き換えるっす。<br />
+      ※ 1/2/3/5日ボタンは、挿入位置チェックがあればその下へ、なければ末尾へ指定日数の行を追加するっす。<br />
+      ※ 同期ONの行は、前行の終了日の翌日を開始日にして、作業日数から終了日を自動計算するっす。<br />
+      ※ 状態を完了にすると、その行の予定終了日は今日の日付に更新され、後続同期行へ連鎖反映するっす。<br />
+      ※ 期間内通知・期限超過通知・未着手開始通知は、それぞれ個別にON/OFFできるっす。<br />
+      ※ CSV出力では、表の内容を現在の並び順そのままで保存するっす。<br />
+      ※ 初期表示と保存データ初期化後は、行が0件の状態になるっす。
+    </div>
+  </div>
+
+  <script>
+    const STORAGE_KEY_ROWS = "dateTaskManager.rows";
+    const STORAGE_KEY_COL_WIDTHS = "dateTaskManager.colWidths";
+    const STORAGE_KEY_TABLE_WIDTH = "dateTaskManager.tableWidth";
+    const STORAGE_KEY_INSIDE_NOTIFY_ENABLED = "dateTaskManager.insideNotifyEnabled";
+    const STORAGE_KEY_OVERDUE_NOTIFY_ENABLED = "dateTaskManager.overdueNotifyEnabled";
+    const STORAGE_KEY_TODO_NOTIFY_ENABLED = "dateTaskManager.todoNotifyEnabled";
+
+    const STATUS_TODO = "未着手";
+    const STATUS_DOING = "仕掛";
+    const STATUS_DONE = "完了";
+
+    const table = document.getElementById("taskTable");
+    const tableBody = document.getElementById("taskTableBody");
+    const addTaskBtn = document.getElementById("addTaskBtn");
+    const durationTaskBtns = document.querySelectorAll(".duration-task-btn");
+    const resetAllBtn = document.getElementById("resetAllBtn");
+    const syncAllBtn = document.getElementById("syncAllBtn");
+    const exportCsvBtn = document.getElementById("exportCsvBtn");
+    const notifyPermissionBtn = document.getElementById("notifyPermissionBtn");
+    const insideNotifyToggleBtn = document.getElementById("insideNotifyToggleBtn");
+    const overdueNotifyToggleBtn = document.getElementById("overdueNotifyToggleBtn");
+    const todoNotifyToggleBtn = document.getElementById("todoNotifyToggleBtn");
+    const colGroup = document.getElementById("taskColGroup");
+    const tableWrap = document.getElementById("tableWrap");
+    const tableWidthResizer = document.getElementById("tableWidthResizer");
+
+    let dragRow = null;
+    let insideNotifyEnabled = localStorage.getItem(STORAGE_KEY_INSIDE_NOTIFY_ENABLED) !== "false";
+    let overdueNotifyEnabled = localStorage.getItem(STORAGE_KEY_OVERDUE_NOTIFY_ENABLED) !== "false";
+    let todoNotifyEnabled = localStorage.getItem(STORAGE_KEY_TODO_NOTIFY_ENABLED) !== "false";
+
+    addTaskBtn.addEventListener("click", () => {
+      const insertAfterRow = getInsertPositionRow();
+      const newRow = addRow(null, insertAfterRow, true);
+      refreshSyncCheckboxState();
+      applySyncFromRowIfNeeded(newRow);
+      saveAll();
+
+      const taskInput = newRow.querySelector(".task-name");
+      if (taskInput) taskInput.focus();
+    });
+
+    durationTaskBtns.forEach((button) => {
+      button.addEventListener("click", () => {
+        const days = Number(button.dataset.days);
+        addDurationTaskRow(days);
+      });
+    });
+
+    resetAllBtn.addEventListener("click", () => {
+      const ok = confirm("保存データを初期化しますか？");
+      if (!ok) return;
+
+      localStorage.removeItem(STORAGE_KEY_ROWS);
+      localStorage.removeItem(STORAGE_KEY_COL_WIDTHS);
+      localStorage.removeItem(STORAGE_KEY_TABLE_WIDTH);
+
+      tableBody.innerHTML = "";
+      resetColumnWidthsToDefault();
+      resetTableWidthToDefault();
+      refreshSyncCheckboxState();
+      saveAll();
+    });
+
+    syncAllBtn.addEventListener("click", runFullSync);
+    exportCsvBtn.addEventListener("click", exportCsv);
+
+    insideNotifyToggleBtn.addEventListener("click", () => {
+      insideNotifyEnabled = !insideNotifyEnabled;
+      localStorage.setItem(STORAGE_KEY_INSIDE_NOTIFY_ENABLED, String(insideNotifyEnabled));
+      updateNotificationToggleButtons();
+    });
+
+    overdueNotifyToggleBtn.addEventListener("click", () => {
+      overdueNotifyEnabled = !overdueNotifyEnabled;
+      localStorage.setItem(STORAGE_KEY_OVERDUE_NOTIFY_ENABLED, String(overdueNotifyEnabled));
+      updateNotificationToggleButtons();
+    });
+
+    todoNotifyToggleBtn.addEventListener("click", () => {
+      todoNotifyEnabled = !todoNotifyEnabled;
+      localStorage.setItem(STORAGE_KEY_TODO_NOTIFY_ENABLED, String(todoNotifyEnabled));
+      updateNotificationToggleButtons();
+    });
+
+    notifyPermissionBtn.addEventListener("click", requestNotificationPermission);
+
+    function addRow(data = null, insertAfterRow = null, isNewlyCreated = false) {
+      const tr = document.createElement("tr");
+
+      tr.innerHTML = `
+        <td><span class="drag-handle" title="ドラッグして移動" tabindex="-1">☰</span></td>
+        <td class="insert-cell"><input type="checkbox" class="insert-check" tabindex="-1"></td>
+        <td class="weekday-cell"></td>
+        <td><input type="text" class="date-input start-date" placeholder="YYYY-MM-DD" maxlength="10" tabindex="0"></td>
+        <td><input type="text" class="date-input end-date" placeholder="YYYY-MM-DD" maxlength="10" tabindex="0"></td>
+        <td><input type="text" class="task-number-input task-number" placeholder="番号" tabindex="0"></td>
+        <td><input type="text" class="task-input task-name" placeholder="タスク名" tabindex="0"></td>
+        <td><button type="button" class="btn-status status-todo" tabindex="-1">${STATUS_TODO}</button></td>
+        <td class="work-days-cell" tabindex="-1">
+          <div class="work-days-wrap">
+            <input type="text" class="work-days-input" placeholder="0" tabindex="-1">
+            <span class="work-days-label">日</span>
+          </div>
+        </td>
+        <td class="sync-cell"><input type="checkbox" class="sync-check" tabindex="-1"></td>
+        <td><button type="button" class="btn-danger delete-btn" tabindex="-1">削除</button></td>
+        <td><button type="button" class="btn-copy copy-btn" tabindex="-1">複製</button></td>
+      `;
+
+      if (insertAfterRow && insertAfterRow.parentNode === tableBody) {
+        insertAfterRow.insertAdjacentElement("afterend", tr);
+      } else {
+        tableBody.appendChild(tr);
+      }
+
+      bindRowEvents(tr);
+
+      if (data) {
+        applyRowDataToElement(tr, data);
+      } else {
+        tr.querySelector(".sync-check").checked = !!isNewlyCreated;
+        updateWorkDays(tr);
+      }
+
+      refreshSyncCheckboxState();
+      return tr;
+    }
+
+    function addDurationTaskRow(days) {
+      const insertAfterRow = getInsertPositionRow();
+      const rowsBeforeAdd = getRows();
+      const previousRow = insertAfterRow || (rowsBeforeAdd.length > 0 ? rowsBeforeAdd[rowsBeforeAdd.length - 1] : null);
+      const newRow = addRow(null, insertAfterRow, true);
+
+      const startDateInput = newRow.querySelector(".start-date");
+      const endDateInput = newRow.querySelector(".end-date");
+      const workInput = newRow.querySelector(".work-days-input");
+      const taskInput = newRow.querySelector(".task-name");
+
+      let startDate = getCurrentDateString();
+      if (previousRow) {
+        const previousEndDate = previousRow.querySelector(".end-date").value;
+        startDate = isValidDate(previousEndDate) ? addDaysToDateString(previousEndDate, 1) : getCurrentDateString();
+      }
+
+      startDateInput.value = startDate;
+      endDateInput.value = addDaysToDateString(startDate, Math.max(1, days) - 1);
+      workInput.value = String(Math.max(1, days));
+
+      updateStartWeekday(newRow);
+      updateWorkDays(newRow);
+      refreshSyncCheckboxState();
+
+      const rows = getRows();
+      const index = rows.indexOf(newRow);
+      applySyncFromIndex(index + 1);
+
+      if (taskInput) taskInput.focus();
+      saveAll();
+    }
+
+    function bindRowEvents(tr) {
+      const dragHandle = tr.querySelector(".drag-handle");
+      const startDateInput = tr.querySelector(".start-date");
+      const endDateInput = tr.querySelector(".end-date");
+      const taskNumberInput = tr.querySelector(".task-number");
+      const taskInput = tr.querySelector(".task-name");
+      const workInput = tr.querySelector(".work-days-input");
+      const syncCheck = tr.querySelector(".sync-check");
+      const insertCheck = tr.querySelector(".insert-check");
+      const statusBtn = tr.querySelector(".btn-status");
+      const deleteBtn = tr.querySelector(".delete-btn");
+      const copyBtn = tr.querySelector(".copy-btn");
+
+      dragHandle.draggable = true;
+
+      startDateInput.addEventListener("blur", () => {
+        startDateInput.value = normalizeDateInputValue(startDateInput.value);
+        updateStartWeekday(tr);
+        updateWorkDays(tr);
+        const rows = getRows();
+        const index = rows.indexOf(tr);
+        applySyncFromIndex(index + 1);
+        saveAll();
+      });
+
+      endDateInput.addEventListener("blur", () => {
+        endDateInput.value = normalizeDateInputValue(endDateInput.value);
+        updateStartWeekday(tr);
+        updateWorkDays(tr);
+        const rows = getRows();
+        const index = rows.indexOf(tr);
+        applySyncFromIndex(index + 1);
+        saveAll();
+      });
+
+      taskNumberInput.addEventListener("input", () => {
+        updateTaskNumberColor(tr);
+        saveAll();
+      });
+
+      taskInput.addEventListener("input", saveAll);
+
+      workInput.addEventListener("blur", () => handleWorkDaysBlur(tr, workInput));
+
+      syncCheck.addEventListener("change", () => {
+        const rows = getRows();
+        const index = rows.indexOf(tr);
+
+        if (index <= 0) {
+          syncCheck.checked = false;
+          syncCheck.disabled = true;
+          saveAll();
+          return;
+        }
+
+        if (syncCheck.checked) applySyncFromIndex(index);
+        saveAll();
+      });
+
+      insertCheck.addEventListener("change", () => {
+        if (insertCheck.checked) setInsertPositionRow(tr);
+        else saveAll();
+      });
+
+      statusBtn.addEventListener("click", () => cycleStatus(tr));
+
+      deleteBtn.addEventListener("click", () => {
+        tr.remove();
+        refreshSyncCheckboxState();
+        saveAll();
+      });
+
+      copyBtn.addEventListener("click", () => {
+        const newRow = duplicateRow(tr);
+        refreshSyncCheckboxState();
+        saveAll();
+        if (newRow) newRow.querySelector(".task-name")?.focus();
+      });
+
+      dragHandle.addEventListener("dragstart", (e) => {
+        if (isColumnResizeInProgress() || isTableResizeInProgress()) {
+          e.preventDefault();
+          return;
+        }
+
+        dragRow = tr;
+        tr.classList.add("dragging");
+
+        if (e.dataTransfer) {
+          e.dataTransfer.effectAllowed = "move";
+          e.dataTransfer.setData("text/plain", "row-drag");
+        }
+      });
+
+      dragHandle.addEventListener("dragend", () => {
+        tr.classList.remove("dragging");
+        clearDragOver();
+        dragRow = null;
+        refreshSyncCheckboxState();
+        saveAll();
+      });
+
+      tr.addEventListener("dragover", (e) => {
+        e.preventDefault();
+        if (!dragRow || dragRow === tr) return;
+        tr.classList.add("drag-over");
+      });
+
+      tr.addEventListener("dragleave", () => tr.classList.remove("drag-over"));
+
+      tr.addEventListener("drop", (e) => {
+        e.preventDefault();
+        if (!dragRow || dragRow === tr) return;
+
+        tr.classList.remove("drag-over");
+
+        const rows = getRows();
+        const dragIndex = rows.indexOf(dragRow);
+        const dropIndex = rows.indexOf(tr);
+
+        if (dragIndex < dropIndex) tableBody.insertBefore(dragRow, tr.nextSibling);
+        else tableBody.insertBefore(dragRow, tr);
+
+        refreshSyncCheckboxState();
+        saveAll();
+      });
+    }
+
+    function handleWorkDaysBlur(tr, inputElement) {
+      const days = normalizeWorkDaysInputValue(inputElement.value);
+      const startDateInput = tr.querySelector(".start-date");
+      const endDateInput = tr.querySelector(".end-date");
+
+      if (days === null) {
+        inputElement.value = "";
+        saveAll();
+        return;
+      }
+
+      inputElement.value = String(days);
+
+      if (isValidDate(startDateInput.value)) {
+        endDateInput.value = addDaysToDateString(startDateInput.value, days - 1);
+      }
+
+      updateStartWeekday(tr);
+      updateWorkDays(tr);
+      const rows = getRows();
+      const index = rows.indexOf(tr);
+      applySyncFromIndex(index + 1);
+      saveAll();
+    }
+
+    function runFullSync() {
+      getRows().forEach(updateWorkDays);
+      applySyncFromIndex(1);
+      saveAll();
+    }
+
+    function applySyncFromIndex(startIndex) {
+      const rows = getRows();
+
+      for (let i = startIndex; i < rows.length; i += 1) {
+        const row = rows[i];
+        const syncCheck = row.querySelector(".sync-check");
+        if (!syncCheck || !syncCheck.checked) continue;
+
+        if (i === 0) {
+          syncCheck.checked = false;
+          syncCheck.disabled = true;
+          continue;
+        }
+
+        syncRowFromPrevious(row, rows[i - 1]);
+      }
+    }
+
+    function syncRowFromPrevious(row, previousRow) {
+      const previousEndDate = previousRow.querySelector(".end-date").value;
+      const startDateInput = row.querySelector(".start-date");
+      const endDateInput = row.querySelector(".end-date");
+      const workDays = getWorkDaysValue(row);
+
+      if (!isValidDate(previousEndDate)) return;
+
+      const startDate = addDaysToDateString(previousEndDate, 1);
+      startDateInput.value = startDate;
+
+      if (workDays === null) {
+        endDateInput.value = "";
+        updateStartWeekday(row);
+        updateWorkDays(row);
+        return;
+      }
+
+      endDateInput.value = addDaysToDateString(startDate, workDays - 1);
+      updateStartWeekday(row);
+      updateWorkDays(row);
+    }
+
+    function getRows() {
+      return [...tableBody.querySelectorAll("tr")];
+    }
+
+    function getInsertPositionRow() {
+      return getRows().find((row) => row.querySelector(".insert-check")?.checked) || null;
+    }
+
+    function setInsertPositionRow(targetRow) {
+      getRows().forEach((row) => {
+        const insertCheck = row.querySelector(".insert-check");
+        if (insertCheck) insertCheck.checked = row === targetRow;
+      });
+      saveAll();
+    }
+
+    function normalizeInsertPositionState() {
+      const checkedRows = getRows().filter((row) => row.querySelector(".insert-check")?.checked);
+      checkedRows.forEach((row, index) => {
+        if (index > 0) row.querySelector(".insert-check").checked = false;
+      });
+    }
+
+    function applySyncFromRowIfNeeded(row) {
+      const rows = getRows();
+      const index = rows.indexOf(row);
+      if (index < 0) return;
+
+      const syncCheck = row.querySelector(".sync-check");
+      if (index > 0 && syncCheck && syncCheck.checked) syncRowFromPrevious(row, rows[index - 1]);
+      applySyncFromIndex(index + 1);
+    }
+
+    function refreshSyncCheckboxState() {
+      getRows().forEach((row, index) => {
+        const syncCheck = row.querySelector(".sync-check");
+        if (!syncCheck) return;
+
+        if (index === 0) {
+          syncCheck.checked = false;
+          syncCheck.disabled = true;
+        } else {
+          syncCheck.disabled = false;
+        }
+      });
+    }
+
+    function clearDragOver() {
+      tableBody.querySelectorAll("tr").forEach((row) => row.classList.remove("drag-over"));
+    }
+
+    function duplicateRow(sourceRow) {
+      const rowData = readRowDataFromElement(sourceRow);
+      const newRow = addRow(rowData, sourceRow, false);
+      const rows = getRows();
+      const newIndex = rows.indexOf(newRow);
+      const syncCheck = newRow.querySelector(".sync-check");
+      if (syncCheck) syncCheck.checked = newIndex > 0;
+      updateWorkDays(newRow);
+      return newRow;
+    }
+
+    function readRowDataFromElement(tr) {
+      return {
+        startDate: tr.querySelector(".start-date").value,
+        endDate: tr.querySelector(".end-date").value,
+        taskNumber: tr.querySelector(".task-number").value,
+        taskName: tr.querySelector(".task-name").value,
+        status: tr.querySelector(".btn-status").textContent,
+        sync: tr.querySelector(".sync-check").checked,
+        insertPosition: tr.querySelector(".insert-check").checked,
+        workDaysText: tr.querySelector(".work-days-input").value
+      };
+    }
+
+    function applyRowDataToElement(tr, data) {
+      tr.querySelector(".start-date").value = data.startDate || "";
+      tr.querySelector(".end-date").value = data.endDate || "";
+      tr.querySelector(".task-number").value = data.taskNumber || "";
+      tr.querySelector(".task-name").value = data.taskName || "";
+      tr.querySelector(".sync-check").checked = !!data.sync;
+      tr.querySelector(".insert-check").checked = !!data.insertPosition;
+      updateTaskNumberColor(tr);
+      updateStartWeekday(tr);
+      setStatus(tr, data.status || STATUS_TODO);
+
+      const savedDaysText = data.workDaysText ?? data.workMinutesText ?? "";
+      if (savedDaysText) {
+        const days = normalizeWorkDaysInputValue(savedDaysText);
+        tr.querySelector(".work-days-input").value = days === null ? "" : String(days);
+      } else {
+        updateWorkDays(tr);
+      }
+    }
+
+    function cycleStatus(tr) {
+      const btn = tr.querySelector(".btn-status");
+      const current = btn.textContent;
+
+      if (current === STATUS_TODO) {
+        const ok = confirm("仕掛ますか？");
+        if (!ok) return;
+        setStatus(tr, STATUS_DOING);
+        saveAll();
+        return;
+      }
+
+      if (current === STATUS_DOING) {
+        tr.querySelector(".end-date").value = getCurrentDateString();
+        updateWorkDays(tr);
+        setStatus(tr, STATUS_DONE);
+
+        const rows = getRows();
+        const index = rows.indexOf(tr);
+        applySyncFromIndex(index + 1);
+        saveAll();
+        return;
+      }
+
+      if (current === STATUS_DONE) {
+        const ok = confirm("未着手にしますか？");
+        if (!ok) return;
+        setStatus(tr, STATUS_TODO);
+        saveAll();
+      }
+    }
+
+    function setStatus(tr, status) {
+      const btn = tr.querySelector(".btn-status");
+      btn.textContent = status;
+      btn.classList.remove("status-todo", "status-doing", "status-done");
+      if (status === STATUS_TODO) btn.classList.add("status-todo");
+      else if (status === STATUS_DOING) btn.classList.add("status-doing");
+      else if (status === STATUS_DONE) btn.classList.add("status-done");
+    }
+
+    function updateWorkDays(tr) {
+      const startValue = tr.querySelector(".start-date").value;
+      const endValue = tr.querySelector(".end-date").value;
+      const cell = tr.querySelector(".work-days-input");
+
+      if (!isValidDate(startValue) || !isValidDate(endValue)) {
+        cell.value = "";
+        return null;
+      }
+
+      const start = dateStringToDate(startValue);
+      const end = dateStringToDate(endValue);
+      let diffDays = Math.round((end - start) / 86400000) + 1;
+
+      if (diffDays < 0) diffDays = 0;
+      cell.value = String(diffDays);
+      return diffDays;
+    }
+
+    function getWorkDaysValue(tr) {
+      const text = tr.querySelector(".work-days-input").value.trim();
+      if (!text) return null;
+      const match = text.match(/^(\d+)(?:日)?$/);
+      if (!match) return null;
+      const days = Number(match[1]);
+      return Number.isNaN(days) ? null : Math.max(1, days);
+    }
+
+    function normalizeWorkDaysInputValue(value) {
+      if (!value) return null;
+      const digits = String(value).replace(/\D/g, "");
+      if (digits.length === 0) return null;
+      const days = Number(digits);
+      if (Number.isNaN(days)) return null;
+      return Math.max(1, days);
+    }
+
+    function getCurrentDateString() {
+      return formatDateString(new Date());
+    }
+
+    function formatDateString(date) {
+      const yyyy = String(date.getFullYear());
+      const mm = String(date.getMonth() + 1).padStart(2, "0");
+      const dd = String(date.getDate()).padStart(2, "0");
+      return `${yyyy}-${mm}-${dd}`;
+    }
+
+    function dateStringToDate(value) {
+      const [yyyy, mm, dd] = value.split("-").map(Number);
+      return new Date(yyyy, mm - 1, dd, 0, 0, 0, 0);
+    }
+
+    function addDaysToDateString(dateValue, plusDays) {
+      const date = dateStringToDate(dateValue);
+      date.setDate(date.getDate() + plusDays);
+      return formatDateString(date);
+    }
+
+    function isValidDate(value) {
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
+      const [yyyy, mm, dd] = value.split("-").map(Number);
+      const date = new Date(yyyy, mm - 1, dd);
+      return date.getFullYear() === yyyy && date.getMonth() === mm - 1 && date.getDate() === dd;
+    }
+
+    function normalizeDateInputValue(value) {
+      if (!value) return "";
+      const digits = String(value).replace(/\D/g, "");
+      if (digits.length === 0) return "";
+
+      const now = new Date();
+      let yyyy = String(now.getFullYear());
+      let mm = "";
+      let dd = "";
+
+      if (digits.length === 8) {
+        yyyy = digits.slice(0, 4);
+        mm = digits.slice(4, 6);
+        dd = digits.slice(6, 8);
+      } else if (digits.length === 4) {
+        mm = digits.slice(0, 2);
+        dd = digits.slice(2, 4);
+      } else {
+        return value;
+      }
+
+      const normalized = `${yyyy}-${mm}-${dd}`;
+      return isValidDate(normalized) ? normalized : "";
+    }
+
+    function updateTaskNumberColor(row) {
+      const input = row.querySelector(".task-number");
+      if (!input) return;
+
+      input.classList.remove(
+        "task-number-color-0", "task-number-color-1", "task-number-color-2", "task-number-color-3", "task-number-color-4",
+        "task-number-color-5", "task-number-color-6", "task-number-color-7", "task-number-color-8", "task-number-color-9"
+      );
+
+      const value = input.value.trim();
+      if (!value) return;
+      input.classList.add(`task-number-color-${getTaskNumberColorIndex(value)}`);
+    }
+
+    function getTaskNumberColorIndex(value) {
+      let hash = 0;
+      for (let i = 0; i < value.length; i += 1) {
+        hash = (hash * 31 + value.charCodeAt(i)) >>> 0;
+      }
+      return hash % 10;
+    }
+
+    function updateStartWeekday(row) {
+      const startDateInput = row.querySelector(".start-date");
+      const endDateInput = row.querySelector(".end-date");
+      const weekdayCell = row.querySelector(".weekday-cell");
+      if (!startDateInput || !endDateInput || !weekdayCell) return;
+
+      weekdayCell.textContent = "";
+      weekdayCell.classList.remove("weekday-sun", "weekday-mon", "weekday-tue", "weekday-wed", "weekday-thu", "weekday-fri", "weekday-sat");
+
+      if (!isValidDate(startDateInput.value) || !isValidDate(endDateInput.value)) return;
+
+      const start = dateStringToDate(startDateInput.value);
+      const end = dateStringToDate(endDateInput.value);
+      if (!start || !end || start > end) return;
+
+      const labels = ["日", "月", "火", "水", "木", "金", "土"];
+      const classNames = ["weekday-sun", "weekday-mon", "weekday-tue", "weekday-wed", "weekday-thu", "weekday-fri", "weekday-sat"];
+      const fragment = document.createDocumentFragment();
+      const cursor = new Date(start.getFullYear(), start.getMonth(), start.getDate());
+
+      while (cursor <= end) {
+        const day = cursor.getDay();
+        const span = document.createElement("span");
+        span.textContent = labels[day];
+        span.className = classNames[day];
+        fragment.appendChild(span);
+        cursor.setDate(cursor.getDate() + 1);
+      }
+
+      weekdayCell.appendChild(fragment);
+    }
+
+    function saveAll() {
+      saveRows();
+      saveColumnWidths();
+      saveTableWidth();
+    }
+
+    function saveRows() {
+      const rows = getRows().map((tr) => readRowDataFromElement(tr));
+      localStorage.setItem(STORAGE_KEY_ROWS, JSON.stringify(rows));
+    }
+
+    function saveColumnWidths() {
+      const cols = [...colGroup.querySelectorAll("col")].map((col) => col.style.width || "");
+      localStorage.setItem(STORAGE_KEY_COL_WIDTHS, JSON.stringify(cols));
+    }
+
+    function saveTableWidth() {
+      localStorage.setItem(STORAGE_KEY_TABLE_WIDTH, tableWrap.style.width || "");
+    }
+
+    function loadAll() {
+      loadColumnWidths();
+      loadTableWidth();
+      loadRows();
+      refreshSyncCheckboxState();
+      normalizeInsertPositionState();
+      saveAll();
+    }
+
+    function loadRows() {
+      const raw = localStorage.getItem(STORAGE_KEY_ROWS);
+      if (!raw) return;
+
+      let rows;
+      try { rows = JSON.parse(raw); }
+      catch { rows = []; }
+
+      if (!Array.isArray(rows)) return;
+      rows.forEach((rowData) => addRow(rowData, null, false));
+    }
+
+    function loadColumnWidths() {
+      const raw = localStorage.getItem(STORAGE_KEY_COL_WIDTHS);
+      if (!raw) return;
+
+      let widths;
+      try { widths = JSON.parse(raw); }
+      catch { widths = []; }
+
+      if (!Array.isArray(widths)) return;
+      const cols = colGroup.querySelectorAll("col");
+      widths.forEach((width, index) => {
+        if (cols[index] && width) cols[index].style.width = width;
+      });
+    }
+
+    function loadTableWidth() {
+      const width = localStorage.getItem(STORAGE_KEY_TABLE_WIDTH);
+      if (width) tableWrap.style.width = width;
+    }
+
+    function resetColumnWidthsToDefault() {
+      const defaults = ["70px", "90px", "40px", "130px", "130px", "100px", "300px", "120px", "120px", "90px", "90px", "90px"];
+      const cols = colGroup.querySelectorAll("col");
+      cols.forEach((col, index) => { col.style.width = defaults[index] || "120px"; });
+    }
+
+    function resetTableWidthToDefault() {
+      tableWrap.style.width = "";
+    }
+
+    function enableColumnResize() {
+      const headers = table.querySelectorAll("thead th");
+      const cols = colGroup.querySelectorAll("col");
+
+      headers.forEach((th, index) => {
+        if (!th.classList.contains("resizable") || !cols[index]) return;
+
+        const resizer = document.createElement("span");
+        resizer.className = "col-resizer";
+        th.appendChild(resizer);
+
+        let startX = 0;
+        let startWidth = 0;
+        let active = false;
+
+        resizer.addEventListener("mousedown", (e) => {
+          e.preventDefault();
+          e.stopPropagation();
+          active = true;
+          startX = e.pageX;
+          startWidth = th.getBoundingClientRect().width;
+          resizer.classList.add("active");
+          document.body.style.cursor = "col-resize";
+          document.body.style.userSelect = "none";
+
+          function onMouseMove(ev) {
+            if (!active) return;
+            const diff = ev.pageX - startX;
+            const newWidth = Math.max(50, Math.round(startWidth + diff));
+            cols[index].style.width = `${newWidth}px`;
+          }
+
+          function onMouseUp() {
+            active = false;
+            resizer.classList.remove("active");
+            document.body.style.cursor = "";
+            document.body.style.userSelect = "";
+            document.removeEventListener("mousemove", onMouseMove);
+            document.removeEventListener("mouseup", onMouseUp);
+            saveAll();
+          }
+
+          document.addEventListener("mousemove", onMouseMove);
+          document.addEventListener("mouseup", onMouseUp);
+        });
+      });
+    }
+
+    function enableTableWidthResize() {
+      let startX = 0;
+      let startWidth = 0;
+      let resizing = false;
+
+      tableWidthResizer.addEventListener("mousedown", (e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        resizing = true;
+        startX = e.pageX;
+        startWidth = tableWrap.getBoundingClientRect().width;
+        tableWidthResizer.classList.add("active");
+        tableWrap.classList.add("resizing");
+        document.body.style.cursor = "ew-resize";
+        document.body.style.userSelect = "none";
+
+        function onMouseMove(ev) {
+          if (!resizing) return;
+          const diff = ev.pageX - startX;
+          const parentWidth = tableWrap.parentElement.getBoundingClientRect().width;
+          const newWidth = Math.max(600, Math.min(parentWidth, Math.round(startWidth + diff)));
+          tableWrap.style.width = `${newWidth}px`;
+        }
+
+        function onMouseUp() {
+          resizing = false;
+          tableWidthResizer.classList.remove("active");
+          tableWrap.classList.remove("resizing");
+          document.body.style.cursor = "";
+          document.body.style.userSelect = "";
+          document.removeEventListener("mousemove", onMouseMove);
+          document.removeEventListener("mouseup", onMouseUp);
+          saveAll();
+        }
+
+        document.addEventListener("mousemove", onMouseMove);
+        document.addEventListener("mouseup", onMouseUp);
+      });
+    }
+
+    function isColumnResizeInProgress() {
+      return !!document.querySelector(".col-resizer.active");
+    }
+
+    function isTableResizeInProgress() {
+      return tableWidthResizer.classList.contains("active");
+    }
+
+    function formatWorkDaysForOutput(value) {
+      const trimmed = String(value || "").trim();
+      if (!trimmed) return "";
+      return trimmed.endsWith("日") ? trimmed : `${trimmed}日`;
+    }
+
+    function exportCsv() {
+      const headers = ["予定開始日", "曜日", "予定終了日", "タスク番号", "タスク", "状態", "作業日数", "同期", "挿入位置"];
+      const rows = getRows().map((tr) => [
+        tr.querySelector(".start-date").value || "",
+        tr.querySelector(".weekday-cell").textContent || "",
+        tr.querySelector(".end-date").value || "",
+        tr.querySelector(".task-number").value || "",
+        tr.querySelector(".task-name").value || "",
+        tr.querySelector(".btn-status").textContent || "",
+        formatWorkDaysForOutput(tr.querySelector(".work-days-input").value || ""),
+        tr.querySelector(".sync-check").checked ? "ON" : "OFF",
+        tr.querySelector(".insert-check").checked ? "ON" : "OFF"
+      ]);
+
+      const lines = [headers, ...rows].map((row) => row.map(csvEscape).join(","));
+      const csvText = "\uFEFF" + lines.join("\r\n");
+      const blob = new Blob([csvText], { type: "text/csv;charset=utf-8;" });
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement("a");
+      link.href = url;
+      link.download = `date_task_manager_${getTimestampString()}.csv`;
+      document.body.appendChild(link);
+      link.click();
+      document.body.removeChild(link);
+      URL.revokeObjectURL(url);
+    }
+
+    function csvEscape(value) {
+      const stringValue = String(value ?? "");
+      return `"${stringValue.replace(/"/g, '""')}"`;
+    }
+
+    function getTimestampString() {
+      const now = new Date();
+      const yyyy = String(now.getFullYear());
+      const mm = String(now.getMonth() + 1).padStart(2, "0");
+      const dd = String(now.getDate()).padStart(2, "0");
+      const hh = String(now.getHours()).padStart(2, "0");
+      const mi = String(now.getMinutes()).padStart(2, "0");
+      const ss = String(now.getSeconds()).padStart(2, "0");
+      return `${yyyy}${mm}${dd}${hh}${mi}${ss}`;
+    }
+
+    const TASK_NOTIFY_INTERVAL_MS = 2 * 60 * 1000;
+    const OVERDUE_NOTIFY_INTERVAL_MS = 30 * 1000;
+    const taskNotifyMap = new Map();
+    const todoStartNotifyMap = new Map();
+
+    function requestNotificationPermission() {
+      if (!("Notification" in window)) {
+        alert("このブラウザは通知に対応していません。");
+        return;
+      }
+
+      if (Notification.permission === "granted") {
+        alert("通知はすでに許可されています。");
+        return;
+      }
+
+      if (Notification.permission === "denied") {
+        alert("通知がブロックされています。ブラウザまたはWindowsの通知設定を確認してください。");
+        return;
+      }
+
+      Notification.requestPermission().then((permission) => {
+        if (permission === "granted") alert("通知を許可しました。");
+      });
+    }
+
+    function startTaskNotificationTimer() {
+      setInterval(checkRowsAndNotify, 1000);
+    }
+
+    function checkRowsAndNotify() {
+      if (!("Notification" in window)) return;
+      if (Notification.permission !== "granted") return;
+
+      const nowMs = Date.now();
+      getRows().forEach((row, index) => {
+        const status = row.querySelector(".btn-status").textContent;
+        const startDateValue = row.querySelector(".start-date").value;
+        const endDateValue = row.querySelector(".end-date").value;
+        const taskName = row.querySelector(".task-name").value.trim() || `タスク${index + 1}`;
+
+        if (status === STATUS_TODO) {
+          taskNotifyMap.delete(row);
+          notifyTodoStartIfNeeded(row, taskName, startDateValue);
+          return;
+        }
+
+        if (status !== STATUS_DOING) {
+          taskNotifyMap.delete(row);
+          todoStartNotifyMap.delete(row);
+          return;
+        }
+
+        todoStartNotifyMap.delete(row);
+        if (!isValidDate(startDateValue) || !isValidDate(endDateValue)) return;
+
+        const lastNotifiedAt = taskNotifyMap.get(row) || 0;
+        const position = getTodayPositionForTask(startDateValue, endDateValue);
+        const requiredInterval = position.kind === "after" ? OVERDUE_NOTIFY_INTERVAL_MS : TASK_NOTIFY_INTERVAL_MS;
+
+        if (nowMs - lastNotifiedAt < requiredInterval) return;
+
+        if (position.kind === "inside") {
+          showTaskNotification("期間内タスク", `${taskName}\n残り日数：${position.remainingDays}日`, "inside");
+          taskNotifyMap.set(row, nowMs);
+          return;
+        }
+
+        if (position.kind === "after") {
+          showTaskNotification("期限超過タスク", `${taskName}\n終了予定日を過ぎています。未完了です。`, "after");
+          taskNotifyMap.set(row, nowMs);
+        }
+      });
+    }
+
+    function getTodayPositionForTask(startDateValue, endDateValue) {
+      const today = dateStringToDate(getCurrentDateString());
+      const start = dateStringToDate(startDateValue);
+      const end = dateStringToDate(endDateValue);
+
+      if (today >= start && today <= end) {
+        return { kind: "inside", remainingDays: Math.max(0, Math.round((end - today) / 86400000) + 1) };
+      }
+
+      if (today > end) return { kind: "after", remainingDays: 0 };
+      return { kind: "before", remainingDays: Math.max(0, Math.round((end - start) / 86400000) + 1) };
+    }
+
+    function notifyTodoStartIfNeeded(row, taskName, startDateValue) {
+      if (!todoNotifyEnabled) return;
+      if (!isValidDate(startDateValue)) return;
+
+      const today = dateStringToDate(getCurrentDateString());
+      const start = dateStringToDate(startDateValue);
+      if (today < start) return;
+
+      const lastKey = todoStartNotifyMap.get(row);
+      if (lastKey === startDateValue) return;
+
+      showTaskNotification("開始予定タスク", `${taskName}\n開始予定日になりました。`, "inside");
+      todoStartNotifyMap.set(row, startDateValue);
+    }
+
+    function showTaskNotification(title, body, kind) {
+      if (kind === "inside" && !insideNotifyEnabled) return;
+      if (kind === "after" && !overdueNotifyEnabled) return;
+      if (Notification.permission !== "granted") return;
+
+      const notification = new Notification(title, { body });
+      notification.onclick = () => window.focus();
+    }
+
+    function updateNotificationToggleButtons() {
+      if (insideNotifyToggleBtn) {
+        insideNotifyToggleBtn.textContent = insideNotifyEnabled ? "期間内通知ON" : "期間内通知OFF";
+        insideNotifyToggleBtn.classList.toggle("is-on", insideNotifyEnabled);
+        insideNotifyToggleBtn.classList.toggle("is-off", !insideNotifyEnabled);
+      }
+
+      if (overdueNotifyToggleBtn) {
+        overdueNotifyToggleBtn.textContent = overdueNotifyEnabled ? "期限超過通知ON" : "期限超過通知OFF";
+        overdueNotifyToggleBtn.classList.toggle("is-on", overdueNotifyEnabled);
+        overdueNotifyToggleBtn.classList.toggle("is-off", !overdueNotifyEnabled);
+      }
+
+      if (todoNotifyToggleBtn) {
+        todoNotifyToggleBtn.textContent = todoNotifyEnabled ? "未着手通知ON" : "未着手通知OFF";
+        todoNotifyToggleBtn.classList.toggle("is-on", todoNotifyEnabled);
+        todoNotifyToggleBtn.classList.toggle("is-off", !todoNotifyEnabled);
+      }
+    }
+
+    updateNotificationToggleButtons();
+    enableColumnResize();
+    enableTableWidthResize();
+    loadAll();
+    startTaskNotificationTimer();
+  </script>
+</body>
+</html>
